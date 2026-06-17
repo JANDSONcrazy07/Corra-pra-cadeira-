@@ -1,0 +1,149 @@
+-- INSTÂNCIA DA GUI
+local ScreenGui = Instance.new("ScreenGui")
+local MainButton = Instance.new("TextButton")
+local UICorner = Instance.new("UICorner")
+
+ScreenGui.Name = "JandsonAntiDetectionFix"
+ScreenGui.Parent = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
+ScreenGui.ResetOnSpawn = false
+
+MainButton.Name = "ToggleButton"
+MainButton.Parent = ScreenGui
+MainButton.BackgroundColor3 = Color3.fromRGB(150, 0, 0) -- OFF
+MainButton.Position = UDim2.new(0.05, 0, 0.4, 0)
+MainButton.Size = UDim2.new(0, 220, 0, 50)
+MainButton.Font = Enum.Font.GothamBold
+MainButton.Text = "JANDSONCRAZY🪑 [OFF]"
+MainButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+MainButton.TextSize = 15.000
+
+UICorner.CornerRadius = UDim.new(0, 8)
+UICorner.Parent = MainButton
+
+-- Sistema de Arrastar o Botão
+local UserInputService = game:GetService("UserInputService")
+local dragging, dragInput, dragStart, startPos
+
+local function update(input)
+    local delta = input.Position - dragStart
+    MainButton.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+end
+
+MainButton.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = MainButton.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then dragging = false end
+        end)
+    end
+end)
+
+MainButton.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then dragInput = input end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if input == dragInput and dragging then update(input) end
+end)
+
+-- LÓGICA DO JOGO
+local player = game:GetService("Players").LocalPlayer
+local IsEnabled = false
+
+local function encontrarMusicaDoJogo()
+    for _, sound in pairs(game:GetDescendants()) do
+        if sound:IsA("Sound") and sound.IsPlaying and sound.TimeLength > 15 then
+            return sound
+        end
+    end
+    return nil
+end
+
+local function irParaCadeiraFisica()
+    local character = player.Character
+    if not character then return end
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    local rootPart = character:FindFirstChild("HumanoidRootPart")
+    
+    if not humanoid or not rootPart then return end
+
+    local cadeiraEncontrada = nil
+    local menorDistancia = math.huge
+
+    -- Procura a cadeira mais próxima livre
+    for _, obj in pairs(workspace:GetDescendants()) do
+        if obj:IsA("Seat") or obj:IsA("VehicleSeat") then
+            if obj.Occupant == nil then
+                local distancia = (rootPart.Position - obj.Position).Magnitude
+                if distancia < menorDistancia then
+                    menorDistancia = distancia
+                    cadeiraEncontrada = obj
+                end
+            end
+        end
+    end
+
+    if cadeiraEncontrada then
+        -- Desativa colisões temporariamente para não trombar com ninguém
+        for _, part in pairs(character:GetChildren()) do
+            if part:IsA("BasePart") then part.CanCollide = false end
+        end
+
+        -- Cria uma força física para empurrar o personagem legitimamente até a cadeira
+        local bv = Instance.new("BodyVelocity")
+        bv.MaxForce = Vector3.new(100000, 100000, 100000)
+        -- Calcula a direção e aplica uma velocidade alta aceitável (ex: 85)
+        bv.Velocity = (cadeiraEncontrada.Position - rootPart.Position).Unit * 85
+        bv.Parent = rootPart
+
+        -- Espera o tempo exato de viagem física com base na distância
+        local tempoViagem = (cadeiraEncontrada.Position - rootPart.Position).Magnitude / 85
+        task.wait(math.min(tempoViagem, 0.4)) 
+
+        bv:Destroy()
+        
+        -- Faz o toque físico para o próprio Roblox acionar o assento nativamente
+        rootPart.CFrame = cadeiraEncontrada.CFrame * CFrame.new(0, 1, 0)
+        task.wait(0.02)
+        cadeiraEncontrada:Sit(humanoid)
+
+        -- Devolve as colisões
+        for _, part in pairs(character:GetChildren()) do
+            if part:IsA("BasePart") then part.CanCollide = true end
+        end
+    end
+end
+
+-- Loop de Monitoramento
+task.spawn(function()
+    while true do
+        task.wait(0.01)
+        if IsEnabled then
+            local musica = encontrarMusicaDoJogo()
+            
+            -- Se a música sumiu ou parou
+            if not musica or not musica.IsPlaying or musica.Volume == 0 then
+                irParaCadeiraFisica()
+                
+                -- Desliga o cheat automaticamente após o uso para não bugar
+                IsEnabled = false
+                MainButton.BackgroundColor3 = Color3.fromRGB(150, 0, 0)
+                MainButton.Text = "JANDSONCRAZY🪑 [OFF]"
+                task.wait(3) -- Cooldown de proteção
+            end
+        end
+    end
+end)
+
+MainButton.MouseButton1Click:Connect(function()
+    IsEnabled = not IsEnabled
+    if IsEnabled then
+        MainButton.BackgroundColor3 = Color3.fromRGB(0, 150, 0) -- Verde (ON)
+        MainButton.Text = "AGUARDANDO MÚSICA... 🎵"
+    else
+        MainButton.BackgroundColor3 = Color3.fromRGB(150, 0, 0) -- Vermelho (OFF)
+        MainButton.Text = "JANDSONCRAZY🪑 [OFF]"
+    end
+end)
